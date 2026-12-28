@@ -364,6 +364,7 @@
         <h1 id="results-title" tabindex="-1"></h1>
         <p class="results-copy" id="results-copy"></p>
         <p class="results-score" id="final-score"></p>
+        <p class="sr-only" id="score-announcement" role="status" aria-live="polite"></p>
         <div><button class="restart-button" id="restart-button" type="button">Play again <span aria-hidden="true">↻</span></button></div>
       </div>
     </section>
@@ -446,10 +447,35 @@
     const nextButton = document.querySelector("#next-button");
     const restartButton = document.querySelector("#restart-button");
     const resultsTitle = document.querySelector("#results-title");
+    const resultsEmoji = document.querySelector("#results-emoji");
+    const resultsCopy = document.querySelector("#results-copy");
+    const finalScore = document.querySelector("#final-score");
+    const scoreAnnouncement = document.querySelector("#score-announcement");
 
     let questionIndex = 0;
     let score = 0;
     let answered = false;
+    let scoreAnimationId = 0;
+
+    const scoreText = (value) => `You scored ${value} out of ${questions.length}`;
+
+    function getResultMessage(percent) {
+      if (percent === 1) {
+        return { emoji: "🏆", title: "Out of this world!", copy: "A perfect mission! You're a true space explorer." };
+      }
+      if (percent >= .7) {
+        return { emoji: "🌟", title: "Stellar work!", copy: "You know your way around the cosmos. Keep reaching for the stars!" };
+      }
+      if (percent >= .4) {
+        return { emoji: "🪐", title: "Nice orbit!", copy: "You've got a great start on your space adventure. Ready for another flight?" };
+      }
+      return { emoji: "🚀", title: "Space cadet!", copy: "Every explorer starts somewhere. Take another trip and see what you discover!" };
+    }
+
+    function cancelScoreAnimation() {
+      cancelAnimationFrame(scoreAnimationId);
+      scoreAnnouncement.textContent = "";
+    }
 
     function renderQuestion() {
       const current = questions[questionIndex];
@@ -514,46 +540,29 @@
     function showResults() {
       quizView.hidden = true;
       resultsView.hidden = false;
-      const percent = score / questions.length;
-      let emoji;
-      let title;
-      let copy;
+      const { emoji, title, copy } = getResultMessage(score / questions.length);
 
-      if (percent === 1) {
-        emoji = "🏆";
-        title = "Out of this world!";
-        copy = "A perfect mission! You're a true space explorer.";
-      } else if (percent >= .7) {
-        emoji = "🌟";
-        title = "Stellar work!";
-        copy = "You know your way around the cosmos. Keep reaching for the stars!";
-      } else if (percent >= .4) {
-        emoji = "🪐";
-        title = "Nice orbit!";
-        copy = "You've got a great start on your space adventure. Ready for another flight?";
-      } else {
-        emoji = "🚀";
-        title = "Space cadet!";
-        copy = "Every explorer starts somewhere. Take another trip and see what you discover!";
-      }
-
-      document.querySelector("#results-emoji").textContent = emoji;
+      resultsEmoji.textContent = emoji;
       resultsTitle.textContent = title;
-      document.querySelector("#results-copy").textContent = copy;
-      const finalScore = document.querySelector("#final-score");
-      const scoreText = (value) => `You scored ${value} out of ${questions.length}`;
+      resultsCopy.textContent = copy;
+      cancelScoreAnimation();
       finalScore.textContent = scoreText(0);
       if (score === 0 || window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
         finalScore.textContent = scoreText(score);
+        scoreAnnouncement.textContent = scoreText(score);
       } else {
         const duration = 900;
         const start = performance.now();
         function countUp(now) {
           const progress = Math.min((now - start) / duration, 1);
           finalScore.textContent = scoreText(Math.floor(score * progress));
-          if (progress < 1) requestAnimationFrame(countUp);
+          if (progress < 1) {
+            scoreAnimationId = requestAnimationFrame(countUp);
+          } else {
+            scoreAnnouncement.textContent = scoreText(score);
+          }
         }
-        requestAnimationFrame(countUp);
+        scoreAnimationId = requestAnimationFrame(countUp);
       }
       resultsTitle.focus();
     }
@@ -571,6 +580,7 @@
     restartButton.addEventListener("click", () => {
       questionIndex = 0;
       score = 0;
+      cancelScoreAnimation();
       resultsView.hidden = true;
       quizView.hidden = false;
       renderQuestion();
