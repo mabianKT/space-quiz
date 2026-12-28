@@ -666,6 +666,7 @@
       score = 0;
       cancelScoreAnimation();
       missed = [];
+      document.querySelector("#review-body").replaceChildren();
       resultsView.hidden = true;
       quizView.hidden = false;
       renderQuestion();
