@@ -493,7 +493,6 @@
     const resultsCopy = document.querySelector("#results-copy");
     const finalScore = document.querySelector("#final-score");
     const scoreAnnouncement = document.querySelector("#score-announcement");
-    const reviewBody = document.querySelector("#review-body");
 
     let questionIndex = 0;
     let score = 0;
@@ -522,11 +521,12 @@
     }
 
     function renderReview() {
+      const body = document.querySelector("#review-body");
       if (missed.length === 0) {
         const perfect = document.createElement("p");
         perfect.className = "review-perfect";
         perfect.textContent = "🎉 No missed answers — you got every question right!";
-        reviewBody.replaceChildren(perfect);
+        body.replaceChildren(perfect);
         return;
       }
 
@@ -551,7 +551,7 @@
         li.append(q, chosen, right);
         list.append(li);
       });
-      reviewBody.replaceChildren(list);
+      body.replaceChildren(list);
     }
 
     function renderQuestion() {
@@ -666,7 +666,6 @@
       score = 0;
       cancelScoreAnimation();
       missed = [];
-      reviewBody.replaceChildren();
       resultsView.hidden = true;
       quizView.hidden = false;
       renderQuestion();
