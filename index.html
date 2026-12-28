@@ -415,7 +415,7 @@
   <script>
     "use strict";
 
-    const questions = [
+    const questionBank = [
       {
         question: "Which planet is known as the Red Planet?",
         answers: ["Venus", "Mars", "Jupiter", "Mercury"],
@@ -494,6 +494,39 @@
     const finalScore = document.querySelector("#final-score");
     const scoreAnnouncement = document.querySelector("#score-announcement");
 
+    function shuffle(items) {
+      const copy = [...items];
+      for (let i = copy.length - 1; i > 0; i--) {
+        const j = Math.floor(Math.random() * (i + 1));
+        [copy[i], copy[j]] = [copy[j], copy[i]];
+      }
+      return copy;
+    }
+
+    // Shuffles question order and each answer list, remapping `correct` to the new position.
+    // To avoid patterns that feel non-random, the first question differs from the previous
+    // round's, answers never keep their original order, and the correct answer never lands
+    // in the same slot twice in a row.
+    function buildRound(previousFirst) {
+      let order = shuffle(questionBank);
+      while (previousFirst && order[0] === previousFirst) order = shuffle(questionBank);
+
+      let lastCorrect = -1;
+      return order.map((item) => {
+        const correctAnswer = item.answers[item.correct];
+        let answers;
+        do {
+          answers = shuffle(item.answers);
+        } while (
+          answers.every((answer, i) => answer === item.answers[i]) ||
+          answers.indexOf(correctAnswer) === lastCorrect
+        );
+        lastCorrect = answers.indexOf(correctAnswer);
+        return { ...item, answers, correct: lastCorrect, source: item };
+      });
+    }
+
+    let questions = buildRound();
     let questionIndex = 0;
     let score = 0;
     let answered = false;
@@ -662,6 +695,7 @@
     });
 
     restartButton.addEventListener("click", () => {
+      questions = buildRound(questions[0].source);
       questionIndex = 0;
       score = 0;
       cancelScoreAnimation();
