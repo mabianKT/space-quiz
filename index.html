@@ -293,6 +293,42 @@
       font-weight: 850;
     }
 
+    .review {
+      margin-top: 32px;
+      padding-top: 24px;
+      border-top: 1px solid var(--line);
+      text-align: left;
+    }
+    .review h2 { margin: 0 0 14px; font-size: 1.15rem; letter-spacing: -.02em; }
+    .review-list { display: grid; gap: 12px; margin: 0; padding: 0; list-style: none; }
+    .review-item {
+      padding: 14px 16px;
+      border: 1.5px solid var(--line);
+      border-radius: 16px;
+      background: var(--surface-soft);
+    }
+    .review-question { margin: 0 0 10px; font-weight: 750; overflow-wrap: anywhere; }
+    .review-answer {
+      margin: 6px 0 0;
+      padding: 8px 12px;
+      border: 1.5px solid;
+      border-radius: 12px;
+      font-weight: 650;
+      overflow-wrap: anywhere;
+    }
+    .review-answer strong { display: block; font-size: .8rem; letter-spacing: .06em; text-transform: uppercase; }
+    .review-answer.chosen { border-color: var(--bad); border-style: dashed; background: var(--bad-bg); color: var(--bad); }
+    .review-answer.right { border-color: var(--good); background: var(--good-bg); color: var(--good); }
+    .review-perfect {
+      margin: 0;
+      padding: 14px 16px;
+      border: 1.5px solid var(--good);
+      border-radius: 16px;
+      background: var(--good-bg);
+      color: var(--good);
+      font-weight: 750;
+    }
+
     .sr-only {
       position: absolute;
       width: 1px;
@@ -368,6 +404,10 @@
         <p class="results-score" id="final-score"></p>
         <p class="sr-only" id="score-announcement" role="status" aria-live="polite"></p>
         <div><button class="restart-button" id="restart-button" type="button">Play again <span aria-hidden="true">↻</span></button></div>
+        <section class="review" id="review" aria-labelledby="review-title">
+          <h2 id="review-title">Review your answers</h2>
+          <div id="review-body"></div>
+        </section>
       </div>
     </section>
   </main>
@@ -458,6 +498,7 @@
     let score = 0;
     let answered = false;
     let scoreAnimationId = 0;
+    let missed = [];
 
     const scoreText = (value) => `You scored ${value} out of ${questions.length}`;
 
@@ -477,6 +518,40 @@
     function cancelScoreAnimation() {
       cancelAnimationFrame(scoreAnimationId);
       scoreAnnouncement.textContent = "";
+    }
+
+    function renderReview() {
+      const body = document.querySelector("#review-body");
+      if (missed.length === 0) {
+        const perfect = document.createElement("p");
+        perfect.className = "review-perfect";
+        perfect.textContent = "🎉 No missed answers — you got every question right!";
+        body.replaceChildren(perfect);
+        return;
+      }
+
+      const list = document.createElement("ol");
+      list.className = "review-list";
+      missed.forEach((item) => {
+        const li = document.createElement("li");
+        li.className = "review-item";
+        const q = document.createElement("p");
+        q.className = "review-question";
+        q.textContent = `Question ${item.number}: ${item.question}`;
+        const chosen = document.createElement("p");
+        chosen.className = "review-answer chosen";
+        const chosenLabel = document.createElement("strong");
+        chosenLabel.textContent = "✗ Your answer";
+        chosen.append(chosenLabel, item.chosen);
+        const right = document.createElement("p");
+        right.className = "review-answer right";
+        const rightLabel = document.createElement("strong");
+        rightLabel.textContent = "✓ Correct answer";
+        right.append(rightLabel, item.correct);
+        li.append(q, chosen, right);
+        list.append(li);
+      });
+      body.replaceChildren(list);
     }
 
     function renderQuestion() {
@@ -532,6 +607,12 @@
         feedback.textContent = `That's right! ${current.fact}`;
         feedback.classList.add("good");
       } else {
+        missed.push({
+          number: questionIndex + 1,
+          question: current.question,
+          chosen: current.answers[selectedIndex],
+          correct: current.answers[current.correct]
+        });
         feedback.textContent = `Not quite — the answer is ${current.answers[current.correct]}. ${current.fact}`;
         feedback.classList.add("bad");
       }
@@ -566,6 +647,7 @@
         }
         scoreAnimationId = requestAnimationFrame(countUp);
       }
+      renderReview();
       resultsTitle.focus();
     }
 
@@ -583,6 +665,7 @@
       questionIndex = 0;
       score = 0;
       cancelScoreAnimation();
+      missed = [];
       resultsView.hidden = true;
       quizView.hidden = false;
       renderQuestion();
