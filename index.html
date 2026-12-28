@@ -196,7 +196,7 @@
       box-shadow: 0 8px 20px rgb(91 67 196 / 10%);
     }
 
-    .answer:focus-visible, .next-button:focus-visible, .restart-button:focus-visible {
+    .answer:focus-visible, .next-button:focus-visible, .restart-button:focus-visible, .copy-button:focus-visible {
       outline: 3px solid var(--accent);
       outline-offset: 3px;
     }
@@ -252,7 +252,7 @@
     .feedback.good { color: var(--good); }
     .feedback.bad { color: var(--bad); }
 
-    .next-button, .restart-button {
+    .next-button, .restart-button, .copy-button {
       min-height: 48px;
       padding: 0 20px;
       border: 0;
@@ -291,6 +291,45 @@
       color: var(--ink);
       font-size: 1.1rem;
       font-weight: 850;
+    }
+    .mission-report {
+      max-width: 500px;
+      margin: 0 auto 24px;
+      padding: 18px;
+      border: 1.5px solid var(--line);
+      border-radius: 18px;
+      background: var(--surface-soft);
+      text-align: left;
+    }
+    .mission-report dl {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 14px;
+      margin: 0;
+    }
+    .mission-report dt {
+      margin-bottom: 3px;
+      color: var(--muted);
+      font-size: .75rem;
+      font-weight: 800;
+      letter-spacing: .08em;
+      text-transform: uppercase;
+    }
+    .mission-report dd { margin: 0; font-weight: 750; overflow-wrap: anywhere; }
+    .mission-report .slowest { grid-column: 1 / -1; }
+    .result-actions { display: flex; flex-wrap: wrap; justify-content: center; gap: 10px; }
+    .copy-button {
+      border: 1.5px solid var(--accent);
+      background: transparent;
+      color: var(--accent);
+    }
+    .copy-button:hover { transform: translateY(-2px); background: var(--accent-tint); }
+    .copy-status {
+      min-height: 1.4em;
+      margin: 10px 0 0;
+      color: var(--muted);
+      font-size: .88rem;
+      font-weight: 700;
     }
 
     .review {
@@ -403,7 +442,27 @@
         <p class="results-copy" id="results-copy"></p>
         <p class="results-score" id="final-score"></p>
         <p class="sr-only" id="score-announcement" role="status" aria-live="polite"></p>
-        <div><button class="restart-button" id="restart-button" type="button">Play again <span aria-hidden="true">↻</span></button></div>
+        <section class="mission-report" aria-label="Mission report">
+          <dl>
+            <div>
+              <dt>Score</dt>
+              <dd id="report-score"></dd>
+            </div>
+            <div>
+              <dt>Rank</dt>
+              <dd id="report-rank"></dd>
+            </div>
+            <div class="slowest">
+              <dt>Slowest question</dt>
+              <dd id="report-slowest"></dd>
+            </div>
+          </dl>
+        </section>
+        <div class="result-actions">
+          <button class="copy-button" id="copy-button" type="button">Copy result</button>
+          <button class="restart-button" id="restart-button" type="button">Play again <span aria-hidden="true">↻</span></button>
+        </div>
+        <p class="copy-status" id="copy-status" role="status" aria-live="polite"></p>
         <section class="review" id="review" aria-labelledby="review-title">
           <h2 id="review-title">Review your answers</h2>
           <div id="review-body"></div>
@@ -493,6 +552,11 @@
     const resultsCopy = document.querySelector("#results-copy");
     const finalScore = document.querySelector("#final-score");
     const scoreAnnouncement = document.querySelector("#score-announcement");
+    const reportScore = document.querySelector("#report-score");
+    const reportRank = document.querySelector("#report-rank");
+    const reportSlowest = document.querySelector("#report-slowest");
+    const copyButton = document.querySelector("#copy-button");
+    const copyStatus = document.querySelector("#copy-status");
 
     function shuffle(items) {
       const copy = [...items];
@@ -532,6 +596,8 @@
     let answered = false;
     let scoreAnimationId = 0;
     let missed = [];
+    let questionStartedAt = 0;
+    let responseTimes = [];
 
     const scoreText = (value) => `You scored ${value} out of ${questions.length}`;
 
@@ -546,6 +612,65 @@
         return { emoji: "🪐", title: "Nice orbit!", copy: "You've got a great start on your space adventure. Ready for another flight?" };
       }
       return { emoji: "🚀", title: "Space cadet!", copy: "Every explorer starts somewhere. Take another trip and see what you discover!" };
+    }
+
+    function getRankTitle(percent) {
+      if (percent === 1) return "Cosmic Legend";
+      if (percent >= .8) return "Star Commander";
+      if (percent >= .6) return "Orbital Explorer";
+      if (percent >= .4) return "Moon Walker";
+      return "Space Cadet";
+    }
+
+    function getMissionReport() {
+      const percent = score / questions.length;
+      const slowest = responseTimes.reduce((current, item) => (
+        !current || item.duration > current.duration ? item : current
+      ), null);
+      return {
+        score: `${score}/${questions.length} (${Math.round(percent * 100)}%)`,
+        rank: getRankTitle(percent),
+        slowest: slowest?.question ?? "No question recorded",
+        slowestSeconds: slowest ? `${(slowest.duration / 1000).toFixed(1)}s` : ""
+      };
+    }
+
+    function renderMissionReport() {
+      const report = getMissionReport();
+      reportScore.textContent = report.score;
+      reportRank.textContent = report.rank;
+      reportSlowest.textContent = report.slowestSeconds
+        ? `${report.slowest} — ${report.slowestSeconds}`
+        : report.slowest;
+    }
+
+    async function copyResult() {
+      const report = getMissionReport();
+      const text = [
+        `Cosmic Quiz: ${report.score}`,
+        `Rank: ${report.rank}`,
+        `Slowest question: ${report.slowest}${report.slowestSeconds ? ` (${report.slowestSeconds})` : ""}`
+      ].join("\n");
+
+      try {
+        try {
+          if (!navigator.clipboard?.writeText) throw new Error("Clipboard API unavailable");
+          await navigator.clipboard.writeText(text);
+        } catch {
+          const textarea = document.createElement("textarea");
+          textarea.value = text;
+          textarea.className = "sr-only";
+          document.body.append(textarea);
+          textarea.select();
+          const copied = document.execCommand("copy");
+          textarea.remove();
+          copyButton.focus();
+          if (!copied) throw new Error("Copy command failed");
+        }
+        copyStatus.textContent = "Result copied to your clipboard.";
+      } catch {
+        copyStatus.textContent = "Couldn’t copy the result. Please try again.";
+      }
     }
 
     function cancelScoreAnimation() {
@@ -601,6 +726,7 @@
       nextButton.innerHTML = questionIndex === questions.length - 1
         ? "See my results <span aria-hidden=\"true\">→</span>"
         : "Next question <span aria-hidden=\"true\">→</span>";
+      questionStartedAt = performance.now();
 
       answersElement.replaceChildren(...current.answers.map((answer, index) => {
         const button = document.createElement("button");
@@ -627,6 +753,10 @@
       const current = questions[questionIndex];
       const buttons = [...answersElement.querySelectorAll("button")];
       const isCorrect = selectedIndex === current.correct;
+      responseTimes.push({
+        question: current.question,
+        duration: performance.now() - questionStartedAt
+      });
 
       buttons.forEach((button, index) => {
         button.disabled = true;
@@ -680,6 +810,7 @@
         }
         scoreAnimationId = requestAnimationFrame(countUp);
       }
+      renderMissionReport();
       renderReview();
       resultsTitle.focus();
     }
@@ -700,12 +831,19 @@
       score = 0;
       cancelScoreAnimation();
       missed = [];
+      responseTimes = [];
+      copyStatus.textContent = "";
+      reportScore.textContent = "";
+      reportRank.textContent = "";
+      reportSlowest.textContent = "";
       document.querySelector("#review-body").replaceChildren();
       resultsView.hidden = true;
       quizView.hidden = false;
       renderQuestion();
       questionTitle.focus();
     });
+
+    copyButton.addEventListener("click", copyResult);
 
     renderQuestion();
   </script>
